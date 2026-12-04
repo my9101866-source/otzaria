@@ -71,19 +71,52 @@ jobs:
             throw "The Windows build did not use the verified patched Flutter engine."
           }
 
-      - name: Create portable Windows ZIP
+      - name: Install Inno Setup
         shell: pwsh
         run: |
-          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath otzaria-windows.zip
-          $marker = Join-Path $env:RUNNER_TEMP 'portable.marker'
-          New-Item -ItemType File -Path $marker -Force | Out-Null
-          Compress-Archive -Path $marker -Update -DestinationPath otzaria-windows.zip
+          .\\installer\\install_inno_setup.ps1
+          $iscc = Get-ChildItem "C:\\Program Files*\\Inno Setup 6\\ISCC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $iscc) { throw "ISCC.exe not found after installation" }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: Upload Windows ZIP
+      - name: Download bundled plugins for installer
+        shell: pwsh
+        run: .\\installer\\download_bundled_plugins.ps1 -Platform windows
+
+      - name: Prepare installer artwork
+        shell: pwsh
+        run: .\\tool\\release\\fetch_assistant_art.ps1
+
+      - name: Build real Windows installer 0.9.99
+        shell: pwsh
+        run: |
+          $source = Get-Content -LiteralPath "installer\\otzaria.iss" -Raw
+          $oldVersion = '#define MyAppVersion "0.9.98"'
+          if (-not $source.Contains($oldVersion)) {
+            throw "The expected installer version definition was not found; refusing to build with an unknown version."
+          }
+          $testScript = "installer\\otzaria-test.iss"
+          $source.Replace($oldVersion, '#define MyAppVersion "0.9.99"') |
+            Set-Content -LiteralPath $testScript -Encoding utf8 -NoNewline
+          try {
+            & "$env:ISCC" $testScript
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
+          } finally {
+            Remove-Item -LiteralPath $testScript -Force -ErrorAction SilentlyContinue
+          }
+          $installer = "installer\\otzaria-0.9.99-windows.exe"
+          if (-not (Test-Path -LiteralPath $installer)) {
+            throw "Expected installer was not created: $installer"
+          }
+          Write-Host "Created installer: $installer"
+          Write-Host "Size: $([math]::Round((Get-Item $installer).Length / 1MB, 1)) MB"
+
+      - name: Upload Windows installer
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: otzaria-windows-0.9.99-test
-          path: otzaria-windows.zip
+          name: otzaria-windows-0.9.99-test-installer
+          path: installer/otzaria-0.9.99-windows.exe
           retention-days: 14
           compression-level: 0
+          if-no-files-found: error
           if-no-files-found: error
