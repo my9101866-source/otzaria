@@ -74,28 +74,34 @@ jobs:
       - name: Install Inno Setup
         shell: pwsh
         run: |
-          .\\installer\\install_inno_setup.ps1
-          $iscc = Get-ChildItem "C:\\Program Files*\\Inno Setup 6\\ISCC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          .\installer\install_inno_setup.ps1
+          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup 6\ISCC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
           if (-not $iscc) { throw "ISCC.exe not found after installation" }
           "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Download bundled plugins for installer
         shell: pwsh
-        run: .\\installer\\download_bundled_plugins.ps1 -Platform windows
+        run: |
+          # The source checkout is pinned to 0.9.98; align the metadata read by the
+          # bundled-plugin downloader with the 0.9.99 test build.
+          $pubspec = Get-Content -LiteralPath "pubspec.yaml" -Raw
+          $pubspec = [regex]::Replace($pubspec, '(?m)^version:\s*[^\r\n]+', 'version: 0.9.99+99900', 1)
+          Set-Content -LiteralPath "pubspec.yaml" -Value $pubspec -NoNewline
+          .\installer\download_bundled_plugins.ps1 -Platform windows
 
       - name: Prepare installer artwork
         shell: pwsh
-        run: .\\tool\\release\\fetch_assistant_art.ps1
+        run: .\tool\release\fetch_assistant_art.ps1
 
       - name: Build real Windows installer 0.9.99
         shell: pwsh
         run: |
-          $source = Get-Content -LiteralPath "installer\\otzaria.iss" -Raw
+          $source = Get-Content -LiteralPath "installer\otzaria.iss" -Raw
           $oldVersion = '#define MyAppVersion "0.9.98"'
           if (-not $source.Contains($oldVersion)) {
             throw "The expected installer version definition was not found; refusing to build with an unknown version."
           }
-          $testScript = "installer\\otzaria-test.iss"
+          $testScript = "installer\otzaria-test.iss"
           $source.Replace($oldVersion, '#define MyAppVersion "0.9.99"') |
             Set-Content -LiteralPath $testScript -Encoding utf8 -NoNewline
           try {
@@ -104,7 +110,7 @@ jobs:
           } finally {
             Remove-Item -LiteralPath $testScript -Force -ErrorAction SilentlyContinue
           }
-          $installer = "installer\\otzaria-0.9.99-windows.exe"
+          $installer = "installer\otzaria-0.9.99-windows.exe"
           if (-not (Test-Path -LiteralPath $installer)) {
             throw "Expected installer was not created: $installer"
           }
