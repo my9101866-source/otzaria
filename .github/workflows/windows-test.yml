@@ -15,13 +15,13 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 180
     env:
-      OTZARIA_SOURCE_SHA: a61eb1476ee590945a666833d0538f5ca71300cf
+      OTZARIA_SOURCE_SHA: fe27a17502e6479de91e10894dd300e8be7ee8fc
     steps:
       - name: Check out the official Otzaria source with multi-instance plugin support
         uses: actions/checkout@v7.0.1
         with:
           repository: Otzaria/otzaria
-          ref: a61eb1476ee590945a666833d0538f5ca71300cf
+          ref: fe27a17502e6479de91e10894dd300e8be7ee8fc
           persist-credentials: false
 
       - name: Verify source identity
