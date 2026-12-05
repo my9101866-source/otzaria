@@ -90,7 +90,7 @@ Key features of the project:
 * Built to work effeciently on any device, including Windows, Linux, and Android.
 * The app is designed to be as user friendly as possible.
 * A thorough selection process has been undertaken to ensure that the books are suitable for the Torah community
-* The library is flexible, means that you can add or remove books from the library.
+* The library is flexible, which means that books can be added to the library or hidden from it.
 * Fast search engine, including user-added books.
 * The app supports the following formats: TXT, Docx and PDF.
 
