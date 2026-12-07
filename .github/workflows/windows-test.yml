@@ -20,7 +20,8 @@ jobs:
       - name: Check out the official Otzaria source with multi-instance plugin support
         uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.sha }}
+          repository: Otzaria/otzaria
+          ref: 60bf1f4a3680ab4e5ee64956961455291c4fbabe
           persist-credentials: false
 
       - name: Verify source identity
