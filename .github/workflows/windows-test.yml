@@ -1,0 +1,126 @@
+name: Build Otzaria Windows test package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: otzaria-windows-test
+  cancel-in-progress: false
+
+jobs:
+  build_windows:
+    runs-on: windows-2025
+    timeout-minutes: 180
+    env:
+      OTZARIA_SOURCE_SHA: 60bf1f4a3680ab4e5ee64956961455291c4fbabe
+    steps:
+      - name: Check out the official Otzaria source with multi-instance plugin support
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify source identity
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne "$env:OTZARIA_SOURCE_SHA") {
+            throw "Unexpected Otzaria source commit"
+          }
+
+      - name: Set up Flutter
+        uses: ./.github/actions/setup-flutter
+        with:
+          flutter-version: 3.50.1
+          cache: true
+          cache-suffix: patched-engine
+
+      - name: Verify permanent Flutter Windows engine
+        uses: ./.github/actions/patched-flutter-engine
+        with:
+          arch: x64
+
+      - name: Fetch biographies data
+        uses: ./.github/actions/fetch-biographies
+
+      - name: Prepare Flutter dependencies
+        shell: pwsh
+        run: |
+          git config --global core.longpaths true
+          flutter pub get --enforce-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dart run tool/generate_search_index.dart
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dart run tool/generate_settings_l10n.dart
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Windows app with test version 0.9.99
+        shell: pwsh
+        env:
+          UseMultiToolTask: 'true'
+          EnforceProcessCountAcrossBuilds: 'true'
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
+        run: |
+          flutter build windows --release --build-name=0.9.99 --build-number=99900 "--dart-define=OTZARIA_BUILD_COMMIT=$env:OTZARIA_SOURCE_SHA"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath 'build\windows\x64\runner\Release\flutter_windows.dll').Hash.ToLowerInvariant()
+          if ($actual -ne $env:PATCHED_FLUTTER_DLL_SHA256) {
+            throw "The Windows build did not use the verified patched Flutter engine."
+          }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          .\installer\install_inno_setup.ps1
+          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup 6\ISCC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $iscc) { throw "ISCC.exe not found after installation" }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Download bundled plugins for installer
+        shell: pwsh
+        run: |
+          # The source checkout is pinned to 0.9.98; align the metadata read by the
+          # bundled-plugin downloader with the 0.9.99 test build.
+          $pubspec = Get-Content -LiteralPath "pubspec.yaml" -Raw
+          $pubspec = [regex]::Replace($pubspec, '(?m)^version:\s*[^\r\n]+', 'version: 0.9.99+99900', 1)
+          Set-Content -LiteralPath "pubspec.yaml" -Value $pubspec -NoNewline
+          .\installer\download_bundled_plugins.ps1 -Platform windows
+
+      - name: Prepare installer artwork
+        shell: pwsh
+        run: .\tool\release\fetch_assistant_art.ps1
+
+      - name: Build real Windows installer 0.9.99
+        shell: pwsh
+        run: |
+          $source = Get-Content -LiteralPath "installer\otzaria.iss" -Raw
+          $oldVersion = '#define MyAppVersion "0.9.98"'
+          if (-not $source.Contains($oldVersion)) {
+            throw "The expected installer version definition was not found; refusing to build with an unknown version."
+          }
+          $testScript = "installer\otzaria-test.iss"
+          $source.Replace($oldVersion, '#define MyAppVersion "0.9.99"') |
+            Set-Content -LiteralPath $testScript -Encoding utf8 -NoNewline
+          try {
+            & "$env:ISCC" $testScript
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
+          } finally {
+            Remove-Item -LiteralPath $testScript -Force -ErrorAction SilentlyContinue
+          }
+          $installer = "installer\otzaria-0.9.99-windows.exe"
+          if (-not (Test-Path -LiteralPath $installer)) {
+            throw "Expected installer was not created: $installer"
+          }
+          Write-Host "Created installer: $installer"
+          Write-Host "Size: $([math]::Round((Get-Item $installer).Length / 1MB, 1)) MB"
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: otzaria-windows-0.9.99-test-installer
+          path: installer/otzaria-0.9.99-windows.exe
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
