@@ -1,0 +1,56 @@
+name: Build Otzaria Android test APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: otzaria-android-test
+  cancel-in-progress: false
+
+jobs:
+  build_android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OTZARIA_SOURCE_SHA: 37b9a7e8e4ee80db3a8459443e56b3909cae64a9
+    steps:
+      - name: Check out official Otzaria source
+        uses: actions/checkout@v4
+        with:
+          repository: Otzaria/otzaria
+          ref: 37b9a7e8e4ee80db3a8459443e56b3909cae64a9
+          persist-credentials: false
+
+      - name: Verify source identity
+        run: |
+          test "$(git rev-parse HEAD)" = "$OTZARIA_SOURCE_SHA"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Get Flutter dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Build Android APK 0.9.99
+        run: flutter build apk --release --build-name=0.9.99 --build-number=99900 --dart-define=OTZARIA_BUILD_COMMIT=$OTZARIA_SOURCE_SHA
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: otzaria-android-0.9.99-test-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
+          if-no-files-found: error
