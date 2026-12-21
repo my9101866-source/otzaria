@@ -141,7 +141,7 @@ jobs:
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant()
           "$hash  otzaria-0.9.99-windows.exe" | Set-Content -LiteralPath $checksumFile -Encoding ascii -NoNewline
           $expected = (Get-Content -LiteralPath $checksumFile -Raw).Trim().Substring(0, 64).ToLowerInvariant()
-          if ($expected -notmatch '^[a-f0-9]{64}
+          if ($expected -notmatch '^[a-f0-9]{64}$') {
             throw "Generated SHA-256 checksum has an invalid format."
           }
           $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant()
