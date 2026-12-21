@@ -1,12 +1,13 @@
-# Install the current Inno Setup 6 release for GitHub Actions.
+# Install the pinned, official Inno Setup 6 release for GitHub Actions.
 $ErrorActionPreference = 'Stop'
 
 $innoSetupVersion = '6.7.4'
-$innoSetupUrl = "https://files.jrsoftware.org/is/6/innosetup-$innoSetupVersion.exe"
+$innoSetupUrl = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-$innoSetupVersion.exe"
+$expectedSha256 = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
 $installerFile = Join-Path $env:TEMP "innosetup-$innoSetupVersion.exe"
 
 try {
-    Write-Host "Downloading Inno Setup $innoSetupVersion from the official JRSoftware download host..."
+    Write-Host "Downloading official Inno Setup $innoSetupVersion release from GitHub..."
     $ProgressPreference = 'SilentlyContinue'
     Invoke-WebRequest -Uri $innoSetupUrl -OutFile $installerFile -UseBasicParsing -TimeoutSec 180
 
@@ -19,7 +20,12 @@ try {
         throw "Downloaded Inno Setup installer is unexpectedly small ($($download.Length) bytes)."
     }
 
-    Write-Host "Downloaded $([math]::Round($download.Length / 1MB, 1)) MB."
+    $actualSha256 = (Get-FileHash -LiteralPath $installerFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha256 -ne $expectedSha256) {
+        throw "Inno Setup SHA-256 mismatch. Expected $expectedSha256 but received $actualSha256."
+    }
+
+    Write-Host "Download verified: $([math]::Round($download.Length / 1MB, 1)) MB; SHA-256 matches."
     Write-Host "Installing Inno Setup silently..."
 
     $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-')
