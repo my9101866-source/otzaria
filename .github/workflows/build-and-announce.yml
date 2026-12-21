@@ -4,12 +4,8 @@ permissions:
   contents: write
 
 on:
-  push:
-    branches:
-      - main
-      - dev
-      - MTDB+dev
-
+  # Full multi-platform release workflow is manual/release-only.
+  # Windows 0.9.99 test builds use .github/workflows/windows-test.yml.
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
