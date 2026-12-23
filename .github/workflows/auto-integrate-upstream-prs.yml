@@ -1,0 +1,105 @@
+name: Auto-integrate approved upstream PRs
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: otzaria-1.1.0-pr-integration
+  cancel-in-progress: false
+
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: release/1.1.0-pr-integration
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Find and integrate approved upstream PRs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Only PRs targeting the official dev branch are candidates.
+          gh api --paginate "repos/Otzaria/otzaria/pulls?state=open&base=dev&per_page=100" | jq -s 'add' > /tmp/upstream-prs.json
+
+          count=$(jq 'length' /tmp/upstream-prs.json)
+          echo "Found $count open PRs targeting Otzaria/otzaria:dev."
+
+          while IFS=$'\t' read -r number title head_sha draft; do
+            [[ -z "$number" ]] && continue
+            if [[ "$draft" == "true" ]]; then
+              echo "Skipping #$number: draft."
+              continue
+            fi
+
+            marker="Integrate upstream PR #$number:"
+            if git log -1000 --format=%s | grep -Fq "$marker"; then
+              echo "Skipping #$number: already recorded in this branch."
+              continue
+            fi
+
+            echo "Checking developer approval for #$number: $title"
+            gh api --paginate "repos/Otzaria/otzaria/pulls/$number/reviews" |
+              jq -s 'add | group_by(.user.login) | map(sort_by(.submitted_at // "")[-1])' > /tmp/reviews.json
+
+            # A qualifying approval must be the latest review from a repository
+            # member, owner, or collaborator. A latest change request by such a
+            # reviewer blocks integration. A plain comment is not an approval.
+            if ! jq -e '
+              any(.[]; .state == "APPROVED" and
+                (.author_association == "MEMBER" or .author_association == "OWNER" or .author_association == "COLLABORATOR"))
+              and
+              (all(.[]; (.state != "CHANGES_REQUESTED") or
+                (.author_association != "MEMBER" and .author_association != "OWNER" and .author_association != "COLLABORATOR")))
+            ' /tmp/reviews.json >/dev/null; then
+              echo "Skipping #$number: no current developer approval, or a developer change request remains."
+              continue
+            fi
+
+            # Recheck that the PR is still open and still targets dev.
+            state=$(gh api "repos/Otzaria/otzaria/pulls/$number" --jq '.state + "|" + .base.ref + "|" + (.draft|tostring) + "|" + .head.sha')
+            IFS='|' read -r current_state current_base current_draft current_head <<< "$state"
+            if [[ "$current_state" != "open" || "$current_base" != "dev" || "$current_draft" == "true" ]]; then
+              echo "Skipping #$number: PR status or target changed during evaluation."
+              continue
+            fi
+
+            # Fetch the exact current head after the status recheck.
+            git fetch --no-tags https://github.com/Otzaria/otzaria.git "refs/pull/$number/head"
+            if ! git merge-base --is-ancestor "$current_head" FETCH_HEAD 2>/dev/null && [[ "$(git rev-parse FETCH_HEAD)" != "$current_head" ]]; then
+              echo "Skipping #$number: fetched head does not match the reviewed head."
+              continue
+            fi
+
+            if git merge --no-edit --no-ff FETCH_HEAD -m "$marker $title"; then
+              echo "Integrated #$number."
+            else
+              git merge --abort || true
+              echo "::warning::Skipped #$number because it conflicts with the integration branch."
+            fi
+          done < <(jq -r '.[] | [.number, (.title | gsub("[\t\n]"; " ")), .head.sha, (.draft|tostring)] | @tsv' /tmp/upstream-prs.json)
+
+          if [[ -n "$(git status --porcelain)" ]]; then
+            echo "Unexpected working tree changes remain; refusing to push."
+            git status --short
+            exit 1
+          fi
+
+          git push origin HEAD:refs/heads/release/1.1.0-pr-integration
