@@ -3646,9 +3646,12 @@ jobs:
           (github.actor_id == '216508796' || github.actor_id == '116633732') &&
           'production-signing' || '' }}
     if: >-
+      always() &&
       !cancelled() &&
       github.event_name != 'release' &&
       github.event_name != 'pull_request' &&
+      needs.bump_version.result == 'success' &&
+      needs.prepare_release.result == 'success' &&
       needs.build_windows.result == 'success'
     needs: [bump_version, prepare_release, build_windows, build_windows_arm64, build_library_assets]
     outputs:
