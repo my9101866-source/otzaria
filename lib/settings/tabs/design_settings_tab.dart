@@ -421,6 +421,39 @@ class DesignSettingsTab extends StatelessWidget {
                         );
                       },
                     ),
+                    SettingsSegmentedTile<String>(
+                      icon: FluentIcons.book_number_24_regular,
+                      title: context.settingsText('פורמט פתיחת תלמוד בבלי'),
+                      options: [
+                        SegmentOption(
+                          value: 'text',
+                          label: context.settingsText('טקסט'),
+                          icon: OtzariaIcons.book_alef_24_regular,
+                          subtitle: context.settingsText(
+                            'מסכתות הבבלי ייפתחו במהדורת הטקסט '
+                            '(מהספרייה, מתוצאות חיפוש, מאיתור מקורות '
+                            'ומקישורים)',
+                          ),
+                        ),
+                        SegmentOption(
+                          value: 'pdf',
+                          label: 'PDF',
+                          icon: OtzariaIcons.book_pdf_24_regular,
+                          subtitle: context.settingsText(
+                            'מסכתות הבבלי ייפתחו במהדורת ה-PDF '
+                            'בדף המתאים, גם בפתיחה מהספרייה '
+                            'ובתצוגה המקדימה',
+                          ),
+                        ),
+                      ],
+                      currentValue: state.talmudBavliOpenFormat,
+                      onChanged: (value) {
+                        context.read<SettingsBloc>().add(
+                          UpdateTalmudBavliOpenFormat(value),
+                        );
+                      },
+                    ),
+
                   ],
                 ),
 
