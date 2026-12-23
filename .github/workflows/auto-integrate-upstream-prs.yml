@@ -60,15 +60,15 @@ jobs:
               jq -s 'add | group_by(.user.login) | map(sort_by(.submitted_at // "")[-1])' > /tmp/reviews.json
 
             # A qualifying approval must be the latest review from a repository
-            # member, owner, or collaborator. A latest change request by such a
-            # reviewer blocks integration. A plain comment is not an approval.
+            # member, owner, or collaborator, and it must approve this exact head
+            # commit. A newer change request by a trusted reviewer blocks integration.
             if ! jq -e '
-              any(.[]; .state == "APPROVED" and
+              any(.[]; .state == "APPROVED" and .commit_id == $head and
                 (.author_association == "MEMBER" or .author_association == "OWNER" or .author_association == "COLLABORATOR"))
               and
               (all(.[]; (.state != "CHANGES_REQUESTED") or
                 (.author_association != "MEMBER" and .author_association != "OWNER" and .author_association != "COLLABORATOR")))
-            ' /tmp/reviews.json >/dev/null; then
+            ' --arg head "$head_sha" /tmp/reviews.json >/dev/null; then
               echo "Skipping #$number: no current developer approval, or a developer change request remains."
               continue
             fi
@@ -83,7 +83,7 @@ jobs:
 
             # Fetch the exact current head after the status recheck.
             git fetch --no-tags https://github.com/Otzaria/otzaria.git "refs/pull/$number/head"
-            if ! git merge-base --is-ancestor "$current_head" FETCH_HEAD 2>/dev/null && [[ "$(git rev-parse FETCH_HEAD)" != "$current_head" ]]; then
+            if [[ "$(git rev-parse FETCH_HEAD)" != "$current_head" ]]; then
               echo "Skipping #$number: fetched head does not match the reviewed head."
               continue
             fi
