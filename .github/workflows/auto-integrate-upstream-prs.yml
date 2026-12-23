@@ -62,13 +62,13 @@ jobs:
             # A qualifying approval must be the latest review from a repository
             # member, owner, or collaborator, and it must approve this exact head
             # commit. A newer change request by a trusted reviewer blocks integration.
-            if ! jq -e '
+            if ! jq -e --arg head "$head_sha" '
               any(.[]; .state == "APPROVED" and .commit_id == $head and
                 (.author_association == "MEMBER" or .author_association == "OWNER" or .author_association == "COLLABORATOR"))
               and
               (all(.[]; (.state != "CHANGES_REQUESTED") or
                 (.author_association != "MEMBER" and .author_association != "OWNER" and .author_association != "COLLABORATOR")))
-            ' --arg head "$head_sha" /tmp/reviews.json >/dev/null; then
+            ' /tmp/reviews.json >/dev/null; then
               echo "Skipping #$number: no current developer approval, or a developer change request remains."
               continue
             fi
