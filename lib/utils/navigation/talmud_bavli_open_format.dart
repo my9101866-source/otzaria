@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:otzaria/settings/engine/app_settings_store.dart';
+import 'package:otzaria/settings/engine/settings_repository.dart';
 import 'package:otzaria/data/constants/database_constants.dart';
 import 'package:otzaria/data/repository/data_repository.dart';
 import 'package:otzaria/library/models/library.dart';
@@ -14,8 +15,10 @@ import 'package:otzaria/utils/navigation/open_book.dart';
 import 'package:otzaria/utils/text/text_manipulation.dart' as utils;
 import 'package:otzaria/utils/file/page_converter.dart';
 
-/// PDF קיים נפתח רק בבחירה מפורשת של הקורא.
-bool talmudBavliOpensInPdf() => false;
+/// האם הגדרת פורמט הפתיחה של תלמוד בבלי היא PDF (ברירת המחדל: טקסט).
+bool talmudBavliOpensInPdf() =>
+    Settings.getValue<String>(SettingsRepository.keyTalmudBavliOpenFormat) ==
+    'pdf';
 
 /// האם [book] הוא מסכת תלמוד בבלי (ולא מפרש או ספר עזר).
 ///
