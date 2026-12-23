@@ -379,7 +379,7 @@ jobs:
   # וחבילת Android המלאה פורסים מהחלקים שלצדם. אינם תלויים באפליקציה, ולכן נארזים
   # במקביל לבניות ולא מעכבים את המתקינים עד סוף build_linux.
   build_library_assets:
-    if: "!cancelled() && needs.bump_version.result == 'success' && github.event_name != 'release'"
+    if: "!cancelled() && needs.bump_version.result == 'success' && github.event_name != 'release' && (github.event_name != 'workflow_dispatch' || inputs.create_release)"
     needs: [bump_version, prepare_release]
     runs-on: ubuntu-latest
     outputs:
